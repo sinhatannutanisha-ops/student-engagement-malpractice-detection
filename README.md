@@ -4,7 +4,7 @@ A computer vision app that estimates classroom focus and flags possible exam mal
 
 ## Live demo
 
-Coming soon.
+**[Open the live app](https://exam-malpractice-detection.streamlit.app)**. It may take a minute to wake up if nobody has used it recently.
 
 The web version (`web_app/`) lets anyone try sample data, upload a short video or take a photo. It uses the same model and rules, but needs no webcam window or login. An alert there needs a steady risk for about 2 seconds, which removes one-frame false alarms.
 
