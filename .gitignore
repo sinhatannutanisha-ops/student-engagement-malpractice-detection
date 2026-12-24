@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.venv/
+venv*/
+.env
+.ipynb_checkpoints/
+.DS_Store
+alerts/
+sessions/
+*.pt
+*.mp4
+*.avi
+*.jpg
+*.jpeg
+AI_Class/ml/models/random_forest_model.pkl
