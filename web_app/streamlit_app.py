@@ -8,14 +8,17 @@ import cv2
 import numpy as np
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 
 import detector as d
 
 BLUE, RED = "#257de0", "#c0392b"
 DATASET = d.ROOT / "AI_Class" / "ml" / "dataset"
 MAX_SECONDS = 20
+ID_NAMES = ("id", "student id", "unique id", "registration number", "register number", "reg no", "roll no", "roll number")
+live_camera = components.declare_component("live_camera", path=str(Path(__file__).parent / "live"))
 
-st.set_page_config(page_title="Exam Malpractice Detection", page_icon="🎓", layout="wide")
+st.set_page_config(page_title="Student Focus and Malpractice Detection", page_icon="🎓", layout="wide")
 
 
 @st.cache_resource
@@ -50,12 +53,89 @@ def direction(face) -> str:
     return "Facing roughly forward"
 
 
-st.title("Exam Malpractice Detection")
-st.write("Finds behaviour that an invigilator may want to check, such as looking away for long, "
-         "sudden movement or a visible phone. It gives prompts for a person to review, never proof of cheating.")
+def read_students(upload) -> tuple[list[dict], str]:
+    """Read a student list. Returns the students and a message when something is wrong."""
+    try:
+        table = pd.read_csv(upload, dtype=str, encoding="utf-8-sig").fillna("")
+    except Exception:
+        return [], "This file could not be read. Save the list as CSV and try again."
+    table.columns = [str(c).strip().lower() for c in table.columns]
+    ids = next((c for c in table.columns if c in ID_NAMES), None)
+    if ids is None:
+        return [], "Add a column called ID with each student's unique number."
+    names = next((c for c in table.columns if c in ("name", "student name", "full name")), None)
+    students = [{"id": str(row[ids]).strip()[:30], "name": str(row[names]).strip()[:40] if names else ""}
+                for _, row in table.iterrows() if str(row[ids]).strip()]
+    if len({s["id"] for s in students}) < len(students):
+        return [], "Some IDs appear more than once. Each student needs a unique ID."
+    if not students or len(students) > 200:
+        return [], "The list needs between 1 and 200 students."
+    return students, ""
 
-sample_tab, video_tab, photo_tab, about_tab = st.tabs(
-    ["Try a sample", "Analyse a video", "Check a photo", "How it works"])
+
+def show_report(report):
+    """Summary of one live session. Only scores arrive here, never video."""
+    exam = report["mode"] == "exam"
+    name = "Risk" if exam else "Focus"
+    table = pd.DataFrame(report["rows"])
+    if table.empty:
+        return
+    st.subheader("Exam report" if exam else "Classroom report")
+    a, b, c = st.columns(3)
+    a.metric("Students recognised", table["student"].nunique())
+    b.metric("Highest risk" if exam else "Average focus", f"{table['score'].max() if exam else table['score'].mean():.0f}%")
+    c.metric("Alerts" if exam else "Length", len(report["alerts"]) if exam else f"{table['time'].max()} s")
+    st.altair_chart(line_chart(table, "time", "score", "Time (seconds)", f"{name} (%)", d.ALERT_RISK if exam else None,
+                               alt.Color("student", title="Student")), use_container_width=True, key=f"all-{report['id']}")
+    usual = "Normal" if exam else "Focused"
+    summary = table.groupby("student").agg(**{
+        f"Average {name.lower()} (%)": ("score", "mean"),
+        f"Time {usual.lower()} (%)": ("behaviour", lambda v: (v == usual).mean() * 100),
+        "Most common behaviour": ("behaviour", lambda v: v.mode()[0]), "Seconds seen": ("time", "size")})
+    if exam:
+        alerts = pd.Series([a["student"] for a in report["alerts"]], dtype=str).value_counts()
+        summary["Alerts"] = alerts.reindex(summary.index).fillna(0).astype(int)
+    st.dataframe(summary.round(0).reset_index().rename(columns={"student": "Student"}), hide_index=True, width="stretch")
+    if table["student"].nunique() > 1:
+        one = st.selectbox("Look at one student", sorted(table["student"].unique()))
+        mine = table[table["student"] == one]
+        st.altair_chart(line_chart(mine, "time", "score", "Time (seconds)", f"{name} (%)"), use_container_width=True, key=f"{report['id']}-{one}")
+        times = mine["behaviour"].str.split(", ").explode().value_counts().rename_axis("Behaviour").reset_index(name="Seconds")
+        st.dataframe(times, hide_index=True, width="stretch")
+    if report.get("absent"):
+        st.write("**Not checked in:** " + ", ".join(report["absent"]))
+    if report["alerts"]:
+        st.write("**Alerts to check**")
+        st.dataframe(pd.DataFrame(report["alerts"]).rename(columns=str.capitalize), hide_index=True, width="stretch")
+    st.download_button("Download report (CSV)", table.to_csv(index=False), "report.csv", "text/csv")
+
+
+st.title("Student Focus and Malpractice Detection")
+st.write("Shows how focused students are in class, and finds exam behaviour that an invigilator may want to check. "
+         "It gives prompts for a person to review, never proof of cheating.")
+
+live_tab, sample_tab, video_tab, photo_tab, about_tab = st.tabs(
+    ["Live camera", "Try a sample", "Analyse an exam video", "Check a photo", "How it works"])
+
+with live_tab:
+    st.write("Only students wearing a **light blue ID card** below their face are scored. Anyone else gets a grey box and is ignored. "
+             "If your card isn't picked up, click it in the picture. Make sure everyone in view has agreed.")
+    students = []
+    with st.expander("Use a student list (optional)"):
+        st.write("Upload the class list from your college as a CSV file with the columns **ID** and **Name**. "
+                 "Then start the camera and check students in one by one. Each ID gets its own results.")
+        st.download_button("Download an example list", "ID,Name\nSTU001,Asha\nSTU002,Ravi\n", "students.csv", "text/csv")
+        class_list = st.file_uploader("Student list (CSV)", ["csv"])
+        if class_list:
+            students, problem = read_students(class_list)
+            if problem:
+                st.error(problem)
+            else:
+                st.success(f"{len(students)} students loaded. The list is cleared when you close the page.")
+    report = live_camera(roster=students, key="live", default=None)
+    st.caption("Video is processed in your browser and is never uploaded or saved. It works best within about 2 metres, in good light.")
+    if report:
+        show_report(report)
 
 with sample_tab:
     st.write("No video needed. These are measurements from our recordings, with no images of anyone.")
@@ -126,6 +206,13 @@ with photo_tab:
 
 with about_tab:
     st.markdown("""
+**Live camera:** MediaPipe reads each face in your browser, and a card-shaped patch of light blue below the face marks a
+recognised student. The card shows that someone is wearing an ID, not who they are. With a student
+list, a teacher checks each person in and the app follows their position. It does not use face recognition, so a student who leaves the
+picture must be checked in again. Focus and risk come from the scoring rules in our
+project report. YOLOv8 looks for phones in exam mode. The live camera does not use the XGBoost model below.
+
+**Uploaded exam videos:**
 1. **Find people and phones** with YOLOv8.
 2. **Read the face** with MediaPipe: head angles, movement and mouth opening.
 3. **Track time:** how long the student looks down, looks sideways, moves or talks.
@@ -141,7 +228,7 @@ with about_tab:
 The fairer test shows the main weakness: all our cheating examples came from one recording, so the model does not
 yet detect cheating reliably in new videos. It needs more recordings.
 
-**Privacy:** the working copy of a video is deleted right after analysis. Photos and results are not stored, and are
+**Privacy:** live camera video stays in your browser. The working copy of an uploaded video is deleted right after analysis. Photos and results are not stored, and are
 cleared when you close the page.
 
 This is a student project by a team of three at SRM Institute of Science and Technology.

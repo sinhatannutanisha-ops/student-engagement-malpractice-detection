@@ -6,7 +6,11 @@ A computer vision app that estimates classroom focus and flags possible exam mal
 
 **[Open the live app](https://exam-malpractice-detection.streamlit.app)**. It may take a minute to wake up if nobody has used it recently.
 
-The web version (`web_app/`) lets anyone try sample data, upload a short video or take a photo. It uses the same model and rules, but needs no webcam window or login. An alert there needs a steady risk for about 2 seconds, which removes one-frame false alarms.
+The web version (`web_app/`) needs no installation or login:
+
+- **Live camera:** classroom and exam modes, with a box, score and behaviour for each student. Only students wearing a light blue ID card are scored. Video is processed in the browser and never uploaded
+- **Student list:** upload a CSV with `ID` and `Name`, check students in one by one, and get a separate report for each ID
+- **Exam video, photo and sample data:** try the XGBoost model without a camera
 
 ## What it does
 
@@ -18,7 +22,7 @@ In classroom mode, a student is only scored when a blue ID card is visible below
 
 ## Tech stack
 
-Python, OpenCV, MediaPipe Face Mesh, YOLOv8, XGBoost, scikit-learn, Pandas, Matplotlib, Streamlit
+Python, JavaScript, OpenCV, MediaPipe Face Mesh, YOLOv8, XGBoost, scikit-learn, Pandas, Matplotlib, Streamlit
 
 ## Run the web version
 
@@ -28,6 +32,17 @@ streamlit run web_app/streamlit_app.py
 ```
 
 To host it on Streamlit Community Cloud, set the main file path to `web_app/streamlit_app.py` and Python to 3.12.
+
+### How the live camera scores students
+
+| Mode | Score |
+|---|---|
+| Classroom | `0.6 x (100 - face offset) + 0.25 x (100 - interaction) + 0.15 x (100 - movement)`, minus penalties for closed eyes, talking, yawning and looking away |
+| Exam | Risk points for talking, looking down or sideways, movement, closed eyes, and a visible phone or book. An alert needs a steady risk for about 2 seconds |
+
+These are scoring rules, not the XGBoost model, so the accuracy figures below do not apply to the live camera. It has been checked with simulated video, but not yet measured on real students.
+
+The card shows that someone is wearing an ID, not who they are. With a student list, a teacher links each ID to a face on screen and the app follows that position. There is no face recognition, so a student who leaves the picture for a few seconds must be checked in again.
 
 ## Run the full app with a live webcam
 
@@ -90,6 +105,7 @@ python -m AI_Class.ml.evaluate_by_time       # version 2, stricter test
 
 ```
 web_app/                                 Web version for hosting online
+web_app/live/                            Live camera, which runs in the browser
 app.py                                   Dashboard for a live webcam
 StudentEngagementAI/backend/             Classroom focus scoring, session log and charts
 AI_Class/app/live_exam_camera.py         Exam monitoring window
@@ -100,6 +116,7 @@ AI_Class/ml/                             Dataset, training, evaluation and saved
 
 ## Limitations and responsible use
 
+- The live camera follows up to 6 faces, works best within about 2 metres, and can miss a card on a light blue shirt or in poor light
 - Trained on a small set of recordings; it needs more people, rooms and cheating examples
 - The live exam monitor passes raw head tilt on every frame, while training used the change from a starting position on every 5th frame. The web version matches training; the live monitor still needs this fix
 - Alerts are prompts for a human to check, never proof of cheating
@@ -112,4 +129,4 @@ ECE project (semester 6) at SRM Institute of Science and Technology by a team of
 
 ## Credits
 
-Object detection uses [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics), which is licensed under AGPL-3.0.
+Object detection uses [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics), which is licensed under AGPL-3.0. The live camera uses [MediaPipe Face Mesh](https://www.npmjs.com/package/@mediapipe/face_mesh) (Apache-2.0) and [ONNX Runtime Web](https://www.npmjs.com/package/onnxruntime-web) (MIT).

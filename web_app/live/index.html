@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Live camera</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 "Source Sans Pro", "Source Sans 3", system-ui, sans-serif; color: #191919; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  select { font: inherit; padding: 7px 10px; border: 1px solid #c2c2c2; border-radius: 8px; background: #fff; max-width: 320px; }
+  button, .file { font: inherit; padding: 7px 14px; border: 1px solid #c2c2c2; border-radius: 8px; background: #fff; cursor: pointer; }
+  button:hover, .file:hover { border-color: #257de0; }
+  button:focus-visible, .file:focus-within { outline: 2px solid #257de0; outline-offset: 2px; }
+  button.main { background: #257de0; border-color: #257de0; color: #fff; }
+  button[aria-pressed=true] { border-color: #257de0; color: #1a5fae; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  .file input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .stage { position: relative; max-width: 860px; background: #f1f3f6; border-radius: 10px; overflow: hidden; }
+  canvas { display: block; width: 100%; height: auto; }
+  #hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; color: #555; }
+  #status { margin: 8px 0; color: #555; min-height: 1.5em; }
+  #alerts { max-width: 860px; max-height: 120px; overflow: auto; margin: 0; padding: 0; list-style: none; }
+  #alerts li { padding: 5px 10px; margin-top: 4px; border-left: 3px solid #c0392b; background: #fdf1ef; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button id="class" aria-pressed="true">Classroom mode</button>
+  <button id="exam" aria-pressed="false">Exam mode</button>
+  <button id="start" class="main">Start camera</button>
+  <label class="file" id="pick">Use a video file<input id="file" type="file" accept="video/*"></label>
+  <button id="stop" hidden>Stop and see report</button>
+  <button id="reset" hidden>Use light blue again</button>
+</div>
+<div class="bar" id="desk" hidden>
+  <label for="who">Next student</label>
+  <select id="who"></select>
+  <button id="checkin" class="main">Check in</button>
+  <span id="progress"></span>
+</div>
+<div class="stage"><canvas id="view" width="860" height="484"></canvas><div id="hint">Wear a light blue ID card below your chin, then start the camera.</div></div>
+<div id="status" role="status"></div>
+<ul id="alerts" aria-label="Alerts"></ul>
+<video id="video" playsinline muted hidden></video>
+<script src="lib/face_mesh.js"></script>
+<script src="engine.js"></script>
+<script src="live.js"></script>
+</body>
+</html>

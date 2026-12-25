@@ -57,7 +57,7 @@ class ObjectDetector:
     """YOLOv8 run through OpenCV, which needs far less memory than PyTorch."""
 
     def __init__(self):
-        self.net = cv2.dnn.readNetFromONNX(str(MODELS / "yolov8n.onnx"))
+        self.net = cv2.dnn.readNetFromONNX(str(MODELS.parent / "live" / "lib" / "yolov8n.onnx"))
 
     def find(self, image, person_conf=0.25, phone_conf=0.25):
         height, width = image.shape[:2]
